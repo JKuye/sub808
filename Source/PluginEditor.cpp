@@ -6,6 +6,7 @@ SUB808AudioProcessorEditor::SUB808AudioProcessorEditor(SUB808AudioProcessor& p)
     setSize(920, 680);
 
     // Add components (back to front)
+    // Z-order: shell (back) → panels → overlay (front)
     addAndMakeVisible(shell);
     addAndMakeVisible(header);
     addAndMakeVisible(leftPanel);
@@ -13,9 +14,9 @@ SUB808AudioProcessorEditor::SUB808AudioProcessorEditor(SUB808AudioProcessor& p)
     addAndMakeVisible(driveSection);
     addAndMakeVisible(fxStrip);
     addAndMakeVisible(bottomBar);
+    addAndMakeVisible(overlay); // added last = drawn on top of all panels
 
-    shell.setInterceptsMouseClicks(false, false);
-    shell.toFront(false);
+    shell.toBack(); // belt-and-suspenders: ensure shell stays behind
 
     // Genre selector
     header.onGenreSelected = [this](int genre) {
@@ -38,6 +39,7 @@ SUB808AudioProcessorEditor::~SUB808AudioProcessorEditor()
 void SUB808AudioProcessorEditor::resized()
 {
     shell.setBounds(getLocalBounds());
+    overlay.setBounds(getLocalBounds());
 
     // Header: full width, 54px tall
     header.setBounds(0, 0, getWidth(), 54);
@@ -46,8 +48,8 @@ void SUB808AudioProcessorEditor::resized()
     int bottomH = 24;
     bottomBar.setBounds(0, getHeight() - bottomH, getWidth(), bottomH);
 
-    // FX strip: full width, 94px above bottom bar
-    int fxH = 94;
+    // FX strip: full width, 130px above bottom bar
+    int fxH = 130;
     fxStrip.setBounds(0, getHeight() - bottomH - fxH, getWidth(), fxH);
 
     // Main content area: between header and fx strip

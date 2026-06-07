@@ -25,49 +25,45 @@ public:
     juce::String getSampleStateB() const;
 
     float getNormalisedPosition() const { return normalisedPosition.load(); }
+    bool  hasSampleA() const            { return bufferA.getNumSamples() > 0; }
 
-    // Sample metadata
     struct SampleInfo {
         juce::String name;
         double sampleRate = 0.0;
         int bitDepth = 16;
         double lengthSeconds = 0.0;
-        int detectedRootNote = 54; // F#2
+        int detectedRootNote = 54;
     };
     SampleInfo infoA, infoB;
 
+    // Read-only buffer access for waveform display (call only from UI thread)
+    const juce::AudioBuffer<float>& getSampleBufferA() const { return bufferA; }
+
 private:
     void detectRootNote(juce::AudioBuffer<float>& buf, double sr, SampleInfo& info);
-    float computePlaybackRate(int midiNote, int rootNote,
-                              float pitchShiftSemitones) const;
+    float computePlaybackRate(int midiNote, int rootNote, float pitchShiftSemitones) const;
 
     double sampleRate = 44100.0;
 
+    // Protected by bufferLock — audio thread reads, UI thread writes
     juce::AudioBuffer<float> bufferA, bufferB;
+    juce::SpinLock bufferLock;
+
     juce::AudioFormatManager formatManager;
 
-    // Playback state
     double readPosA = 0.0;
     double readPosB = 0.0;
-    bool playing = false;
-    int currentNote = -1;
-    float currentVelocity = 0.0f;
+    bool   playing  = false;
+    int    currentNote = -1;
+    float  currentVelocity = 0.0f;
 
     PitchEnvelope pitchEnv;
-    MorphEngine morphEngine;
+    MorphEngine   morphEngine;
 
     std::atomic<float> normalisedPosition { 0.0f };
 
-    // For base64 embed/restore
     juce::MemoryBlock rawDataA, rawDataB;
-
-    // Cached apvts pointer set in prepare()
     juce::AudioProcessorValueTreeState* apvts_ptr = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SamplePlayer)
-
-public:
-    // Read-only buffer access for waveform display
-    const juce::AudioBuffer<float>& getSampleBufferA() const { return bufferA; }
-    const juce::AudioBuffer<float>& getSampleBufferB() const { return bufferB; }
 };

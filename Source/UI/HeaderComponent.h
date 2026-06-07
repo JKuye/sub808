@@ -2,6 +2,7 @@
 #include <JuceHeader.h>
 #include "Palette.h"
 #include "Fonts.h"
+#include "Sub808LookAndFeel.h"
 
 class HeaderComponent : public juce::Component, private juce::Timer
 {
@@ -16,6 +17,7 @@ public:
             genreButtons[i].setButtonText(labels[i]);
             genreButtons[i].setClickingTogglesState(true);
             genreButtons[i].setRadioGroupId(1);
+            genreButtons[i].setLookAndFeel(&lnf);
             genreButtons[i].onClick = [this, i] {
                 if (onGenreSelected) onGenreSelected(i);
             };
@@ -65,6 +67,12 @@ public:
             genreButtons[i].setBounds(startX + i * (btnW + 2), btnY, btnW, btnH);
     }
 
+    ~HeaderComponent() override
+    {
+        for (auto& b : genreButtons)
+            b.setLookAndFeel(nullptr);
+    }
+
 private:
     void timerCallback() override
     {
@@ -75,6 +83,7 @@ private:
         repaint();
     }
 
+    Sub808LookAndFeel lnf;
     juce::TextButton genreButtons[3];
     float ledAlpha = 1.0f;
     float ledPhase = 0.0f;

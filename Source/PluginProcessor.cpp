@@ -40,7 +40,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SUB808AudioProcessor::create
     params.push_back(std::make_unique<IPI>(pid("driveCircuit"),  "Circuit Model", 0, 2, 0));
     params.push_back(std::make_unique<VPI>(pid("driveAmount"),   "Drive",   0.0f, 1.0f, 0.48f));
     params.push_back(std::make_unique<VPI>(pid("driveWet"),      "Wet",     0.0f, 1.0f, 0.70f));
-    params.push_back(std::make_unique<VPI>(pid("driveBlend"),    "Parallel Blend", 0.0f, 1.0f, 0.35f));
+    params.push_back(std::make_unique<VPI>(pid("driveBlend"),    "Parallel Blend", 0.0f, 1.0f, 1.0f));
     params.push_back(std::make_unique<VPI>(pid("driveBias"),     "Bias",   -1.0f, 1.0f, 0.2f));
     params.push_back(std::make_unique<BPI>(pid("driveEnvFollow"),"Envelope Follow", true));
     params.push_back(std::make_unique<VPI>(pid("driveOutput"),   "Output Gain",
