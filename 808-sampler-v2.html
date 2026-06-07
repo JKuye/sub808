@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUB-808 — Bass Sampler</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:          #080f18;
+    --panel:       #0b1520;
+    --panel2:      #0e1c2e;
+    --border:      #132235;
+    --border-hi:   #1e3a5a;
+    --blue:        #64b4ff;
+    --blue-dim:    #1a3a5a;
+    --blue-glow:   rgba(100,180,255,0.12);
+    --blue-soft:   rgba(100,180,255,0.06);
+    --cyan:        #00e5ff;
+    --cyan-dim:    #004a5a;
+    --green:       #00e5a0;
+    --red:         #ff4466;
+    --text:        #8ab4d4;
+    --text-hi:     #c8e0f4;
+    --text-dim:    #2a4a6a;
+    --text-bright: #e8f4ff;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: #040a12;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Orbitron', monospace;
+    color: var(--text);
+    padding: 20px;
+  }
+
+  /* ── Shell ─────────────────────────────────────── */
+  .shell {
+    width: 920px;
+    background: var(--bg);
+    border: 1px solid var(--border-hi);
+    border-radius: 3px;
+    box-shadow:
+      0 0 80px rgba(100,180,255,0.07),
+      0 0 0 1px rgba(100,180,255,0.04),
+      inset 0 1px 0 rgba(100,180,255,0.06);
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* scanline overlay */
+  .shell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(100,180,255,0.012) 3px,
+      rgba(100,180,255,0.012) 4px
+    );
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* corner accents */
+  .corner { position: absolute; width: 12px; height: 12px; z-index: 10; }
+  .corner::before, .corner::after { content: ''; position: absolute; background: var(--blue); }
+  .corner::before { width: 100%; height: 1px; top:0; left:0; }
+  .corner::after  { width: 1px; height: 100%; top:0; left:0; }
+  .corner.tl { top:0; left:0; }
+  .corner.tr { top:0; right:0; transform: scaleX(-1); }
+  .corner.bl { bottom:0; left:0; transform: scaleY(-1); }
+  .corner.br { bottom:0; right:0; transform: scale(-1); }
+
+  /* ── Header ────────────────────────────────────── */
+  .hdr {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border-hi);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .hdr::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--blue), transparent);
+    opacity: 0.4;
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 24px;
+    letter-spacing: 6px;
+    color: var(--blue);
+    text-shadow: 0 0 20px rgba(100,180,255,0.5), 0 0 40px rgba(100,180,255,0.2);
+    line-height: 1;
+  }
+
+  .logo-sub {
+    font-family: 'Orbitron', monospace;
+    font-weight: 400;
+    font-size: 8px;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    margin-top: 3px;
+    text-transform: uppercase;
+  }
+
+  .hdr-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .genre-sel {
+    display: flex;
+    gap: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 2px;
+    border-radius: 2px;
+  }
+
+  .g-btn {
+    font-family: 'Orbitron', monospace;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 4px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    border-radius: 1px;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .g-btn.on {
+    background: var(--blue);
+    color: var(--bg);
+    box-shadow: 0 0 10px rgba(100,180,255,0.4);
+  }
+
+  .g-btn:hover:not(.on) { color: var(--text); background: var(--panel2); }
+
+  .status-led {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green), 0 0 16px rgba(0,229,160,0.3);
+    animation: pulse-led 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-led {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  /* ── Layout ────────────────────────────────────── */
+  .main {
+    display: grid;
+    grid-template-columns: 230px 1fr;
+    grid-template-rows: auto auto;
+  }
+
+  /* ── Shared section styles ─────────────────────── */
+  .sec-label {
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sec-label::before {
+    content: '//';
+    color: var(--blue-dim);
+    font-size: 9px;
+  }
+
+  .sec-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── Left panel ────────────────────────────────── */
+  .left {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    background: linear-gradient(180deg, var(--panel) 0%, var(--bg) 100%);
+  }
+
+  /* Waveform */
+  .waveform-wrap {
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    height: 72px;
+    position: relative;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  .waveform-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+
+  #waveCanvas { width: 100%; height: 100%; display: block; }
+
+  .wf-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .wf-playhead {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 1px;
+    background: var(--blue);
+    opacity: 0.7;
+    animation: wf-play 2.5s ease-in-out infinite alternate;
+    box-shadow: 0 0 4px var(--blue);
+  }
+
+  @keyframes wf-play {
+    from { left: 4%; opacity: 0.9; }
+    to   { left: 88%; opacity: 0.25; }
+  }
+
+  .wf-trim {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 2px;
+    cursor: ew-resize;
+  }
+
+  .wf-trim.s { left: 4%; background: var(--cyan); box-shadow: 0 0 4px var(--cyan); }
+  .wf-trim.e { right: 8%; background: var(--cyan); box-shadow: 0 0 4px var(--cyan); }
+
+  .wf-tag {
+    position: absolute;
+    bottom: 4px; left: 8px; right: 8px;
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    letter-spacing: 1px;
+    color: var(--blue-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Sample info grid */
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  .info-cell {
+    background: #040c16;
+    border: 1px solid var(--border);
+    padding: 5px 7px;
+    border-radius: 2px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .info-cell::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 1px;
+    background: linear-gradient(90deg, var(--blue-dim), transparent);
+  }
+
+  .info-cell .v {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--blue);
+    line-height: 1;
+    text-shadow: 0 0 8px rgba(100,180,255,0.3);
+  }
+
+  .info-cell .l {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .load-btn {
+    background: var(--panel2);
+    border: 1px solid var(--border-hi);
+    color: var(--text);
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 7px;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all 0.15s;
+    width: 100%;
+  }
+
+  .load-btn:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+    box-shadow: 0 0 10px var(--blue-glow);
+  }
+
+  /* Morph */
+  .morph-row {
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px;
+  }
+
+  .morph-track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .morph-samp {
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    max-width: 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .morph-samp.b { color: var(--cyan-dim); }
+
+  .morph-slider {
+    flex: 1;
+    height: 6px;
+    background: linear-gradient(90deg, var(--blue-dim), var(--cyan-dim));
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    position: relative;
+    cursor: pointer;
+  }
+
+  .morph-thumb {
+    position: absolute;
+    top: -5px;
+    left: 35%;
+    width: 10px; height: 14px;
+    background: var(--blue);
+    border-radius: 2px;
+    transform: translateX(-50%);
+    box-shadow: 0 0 10px rgba(100,180,255,0.6);
+    cursor: ew-resize;
+  }
+
+  /* Tuner */
+  .tuner-box {
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 10px;
+  }
+
+  .tuner-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .note-giant {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 44px;
+    color: var(--blue);
+    line-height: 1;
+    letter-spacing: 2px;
+    text-shadow: 0 0 20px rgba(100,180,255,0.5), 0 0 40px rgba(100,180,255,0.2);
+  }
+
+  .tuner-detail {
+    text-align: right;
+  }
+
+  .cents-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--green);
+    text-shadow: 0 0 6px var(--green);
+  }
+
+  .tuner-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    position: relative;
+    overflow: visible;
+  }
+
+  .tuner-center {
+    position: absolute;
+    left: 50%; top: -3px;
+    width: 1px; height: 10px;
+    background: var(--border-hi);
+  }
+
+  .tuner-needle {
+    position: absolute;
+    top: -4px;
+    width: 4px; height: 12px;
+    background: var(--green);
+    border-radius: 2px;
+    left: 51%;
+    box-shadow: 0 0 8px var(--green);
+    transition: left 0.35s ease;
+  }
+
+  /* ── Right top: Pitch envelope ─────────────────── */
+  .pitch-sec {
+    grid-column: 2;
+    grid-row: 1;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px;
+  }
+
+  .pitch-inner {
+    display: grid;
+    grid-template-columns: 185px 1fr;
+    gap: 14px;
+  }
+
+  .curve-box {
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    height: 108px;
+    position: relative;
+    cursor: crosshair;
+    overflow: hidden;
+  }
+
+  .curve-box svg { width: 100%; height: 100%; }
+
+  .pitch-knobs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+
+  /* ── Right bottom: Drive ───────────────────────── */
+  .drive-sec {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .drive-inner {
+    display: grid;
+    grid-template-columns: 140px 1fr 160px;
+    gap: 14px;
+  }
+
+  /* Circuit selector */
+  .circuit-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .circ-btn {
+    background: #040c16;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 10px;
+    cursor: pointer;
+    border-radius: 2px;
+    text-align: left;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .circ-btn .dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--border-hi);
+    flex-shrink: 0;
+    transition: all 0.15s;
+  }
+
+  .circ-btn.on {
+    border-color: var(--blue-dim);
+    color: var(--blue);
+    background: var(--blue-soft);
+  }
+
+  .circ-btn.on .dot {
+    background: var(--blue);
+    box-shadow: 0 0 6px var(--blue);
+  }
+
+  .circ-btn:hover:not(.on) {
+    border-color: var(--border-hi);
+    color: var(--text);
+  }
+
+  /* Freq meters */
+  .freq-meters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: center;
+  }
+
+  .meter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .meter-lbl {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    width: 28px;
+    text-transform: uppercase;
+  }
+
+  .meter-bar {
+    flex: 1;
+    height: 5px;
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .meter-fill {
+    height: 100%;
+    border-radius: 1px;
+    transition: width 0.15s;
+  }
+
+  .meter-fill.sub  { background: linear-gradient(90deg, #1a5aaa, var(--blue)); width: 78%; }
+  .meter-fill.body { background: linear-gradient(90deg, #0a4a8a, var(--cyan)); width: 55%; }
+  .meter-fill.harm { background: linear-gradient(90deg, #005a6a, var(--green)); width: 32%; }
+
+  .xover-row {
+    margin-top: 4px;
+  }
+
+  .xover-label {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    color: var(--text-dim);
+    margin-bottom: 4px;
+  }
+
+  .xover-label span { color: var(--blue); }
+
+  .xover-track {
+    height: 5px;
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    position: relative;
+    cursor: pointer;
+  }
+
+  .xover-fill {
+    height: 100%;
+    width: 22%;
+    background: linear-gradient(90deg, var(--blue-dim), var(--blue));
+    border-radius: 2px;
+  }
+
+  .xover-thumb {
+    position: absolute;
+    top: -4px;
+    left: 22%;
+    width: 8px; height: 11px;
+    background: var(--blue);
+    border-radius: 1px;
+    transform: translateX(-50%);
+    box-shadow: 0 0 6px rgba(100,180,255,0.5);
+    cursor: ew-resize;
+  }
+
+  /* ── Knob component ────────────────────────────── */
+  .knob-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .knob { cursor: pointer; }
+
+  .knob-lbl {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    text-align: center;
+    line-height: 1.3;
+  }
+
+  .knob-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 8px;
+    font-weight: 700;
+    color: var(--blue);
+    text-align: center;
+    margin-top: -2px;
+  }
+
+  /* ── FX section ────────────────────────────────── */
+  .fx-sec {
+    padding: 14px 16px;
+  }
+
+  .fx-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .fx-chain {
+    display: flex;
+    gap: 5px;
+    align-items: stretch;
+    min-height: 94px;
+  }
+
+  .fx-slot {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 8px;
+    cursor: grab;
+    transition: all 0.18s;
+    position: relative;
+    overflow: hidden;
+    min-width: 82px;
+  }
+
+  .fx-slot::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--blue-dim), transparent);
+  }
+
+  .fx-slot:hover { border-color: var(--border-hi); background: var(--panel2); }
+  .fx-slot.dragging { opacity: 0.4; border-color: var(--blue); cursor: grabbing; }
+  .fx-slot.drag-over { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 12px var(--blue-glow); }
+
+  .fx-slot-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+
+  .fx-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-hi);
+  }
+
+  .fx-led {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 6px var(--blue);
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+
+  .fx-led.off { background: var(--border-hi); box-shadow: none; }
+
+  .fx-mini-knobs {
+    display: flex;
+    gap: 5px;
+    justify-content: center;
+  }
+
+  .mini-kw {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .mini-kw .ml {
+    font-family: 'Orbitron', monospace;
+    font-size: 5px;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .fx-wet {
+    margin-top: 7px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .wet-lbl {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+  }
+
+  .wet-track {
+    flex: 1;
+    height: 3px;
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 1px;
+    position: relative;
+    cursor: pointer;
+  }
+
+  .wet-fill { height: 100%; background: var(--blue); border-radius: 1px; opacity: 0.8; }
+
+  .wet-thumb {
+    position: absolute;
+    top: -4px;
+    width: 7px; height: 9px;
+    background: var(--blue);
+    border-radius: 1px;
+    transform: translateX(-50%);
+    box-shadow: 0 0 5px rgba(100,180,255,0.5);
+  }
+
+  .fx-arr {
+    display: flex;
+    align-items: center;
+    color: var(--blue-dim);
+    font-size: 14px;
+    flex-shrink: 0;
+    align-self: center;
+    font-family: 'Orbitron', monospace;
+  }
+
+  .fx-add {
+    width: 44px;
+    background: #040c16;
+    border: 1px dashed var(--border);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+    font-family: 'Orbitron', monospace;
+  }
+
+  .fx-add:hover { border-color: var(--blue-dim); color: var(--blue); }
+
+  /* ── Bottom bar ────────────────────────────────── */
+  .btm {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 6px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .btm-txt {
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .vu { display: flex; gap: 2px; align-items: flex-end; height: 16px; }
+  .vu-b { width: 3px; background: var(--blue); border-radius: 1px; transition: height 0.08s; }
+
+  /* ── Pitch envelope header ─────────────────────── */
+  .pitch-hdr {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+  }
+
+  .pitch-bypass-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 4px 8px 4px 6px;
+  }
+
+  .pitch-bypass-led {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 7px var(--green), 0 0 14px rgba(0,229,160,0.2);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s;
+  }
+
+  .pitch-bypass-lbl {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--green);
+    transition: color 0.2s;
+    white-space: nowrap;
+  }
+
+  /* ── Playback segment controls ─────────────────── */
+  .pb-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pb-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pb-row-lbl {
+    font-family: 'Orbitron', monospace;
+    font-size: 6px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    width: 26px;
+    flex-shrink: 0;
+  }
+
+  .pb-seg {
+    display: flex;
+    flex: 1;
+    background: #040c16;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .pb-seg-btn {
+    flex: 1;
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 5px 4px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s;
+    border-right: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .pb-seg-btn:last-child { border-right: none; }
+
+  .pb-seg-btn:hover:not(.on) {
+    color: var(--text);
+    background: var(--panel2);
+  }
+
+  .pb-seg-btn.on {
+    background: var(--blue-soft);
+    color: var(--blue);
+    box-shadow: inset 0 0 10px rgba(100,180,255,0.07);
+  }
+
+  /* ── Playback / pitch header end ───────────────── */
+
+  /* drive knobs grid */
+  .drive-knobs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    align-items: start;
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <!-- Header -->
+  <div class="hdr">
+    <div>
+      <div class="logo">SUB·808</div>
+      <div class="logo-sub">Bass Sampler v1.0 · Cryo Edition</div>
+    </div>
+    <div class="hdr-right">
+      <div class="genre-sel">
+        <button class="g-btn on">Trap</button>
+        <button class="g-btn">Drill</button>
+        <button class="g-btn">Jungle</button>
+      </div>
+      <div class="status-led"></div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main">
+
+    <!-- LEFT: Sample + Tuner -->
+    <div class="left">
+
+      <!-- Waveform -->
+      <div>
+        <div class="sec-label">Sample</div>
+        <div class="waveform-wrap">
+          <canvas id="waveCanvas"></canvas>
+          <div class="wf-overlay">
+            <div class="wf-playhead"></div>
+            <div class="wf-trim s"></div>
+            <div class="wf-trim e"></div>
+          </div>
+          <div class="wf-tag">808_classic_sub_Fsharp.wav</div>
+        </div>
+      </div>
+
+      <!-- Info -->
+      <div class="info-grid">
+        <div class="info-cell"><div class="v">F#2</div><div class="l">Root</div></div>
+        <div class="info-cell"><div class="v">1.84s</div><div class="l">Length</div></div>
+        <div class="info-cell"><div class="v">44.1k</div><div class="l">Sample Rate</div></div>
+        <div class="info-cell"><div class="v">24bit</div><div class="l">Depth</div></div>
+      </div>
+
+      <button class="load-btn">▲ Load Sample A</button>
+
+      <!-- Playback options -->
+      <div>
+        <div class="sec-label">Playback</div>
+        <div class="pb-grid">
+
+          <div class="pb-row">
+            <div class="pb-row-lbl">Dir</div>
+            <div class="pb-seg">
+              <button class="pb-seg-btn on" data-group="dir">Fwd</button>
+              <button class="pb-seg-btn" data-group="dir">Rev</button>
+              <button class="pb-seg-btn" data-group="dir">Ping</button>
+            </div>
+          </div>
+
+          <div class="pb-row">
+            <div class="pb-row-lbl">Loop</div>
+            <div class="pb-seg">
+              <button class="pb-seg-btn on" data-group="loop">One-shot</button>
+              <button class="pb-seg-btn" data-group="loop">Loop</button>
+              <button class="pb-seg-btn" data-group="loop">Gate</button>
+            </div>
+          </div>
+
+          <div class="pb-row">
+            <div class="pb-row-lbl">Trig</div>
+            <div class="pb-seg">
+              <button class="pb-seg-btn on" data-group="trig">Retrig</button>
+              <button class="pb-seg-btn" data-group="trig">Legato</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Morph -->
+      <div>
+        <div class="sec-label">Morph Engine</div>
+        <div class="morph-row">
+          <div class="morph-track">
+            <span class="morph-samp">808_punch.wav</span>
+            <div class="morph-slider"><div class="morph-thumb"></div></div>
+            <span class="morph-samp b">808_sub_long.wav</span>
+          </div>
+          <button class="load-btn" style="margin-top:2px;font-size:6px;padding:5px">▲ Load Sample B</button>
+        </div>
+      </div>
+
+      <!-- Tuner -->
+      <div>
+        <div class="sec-label">Tuner</div>
+        <div class="tuner-box">
+          <div class="tuner-main">
+            <div class="note-giant">F#</div>
+            <div class="tuner-detail">
+              <div class="cents-val">+2¢</div>
+              <div class="sec-label" style="margin:3px 0 0;justify-content:flex-end">Cents</div>
+            </div>
+          </div>
+          <div class="tuner-bar">
+            <div class="tuner-center"></div>
+            <div class="tuner-needle" id="needle"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT TOP: Pitch envelope -->
+    <div class="pitch-sec">
+      <div class="pitch-hdr">
+        <div class="sec-label" style="margin:0;flex:1">Pitch Envelope</div>
+        <div class="pitch-bypass-wrap">
+          <div id="pitchBypass" class="pitch-bypass-led" title="Toggle pitch envelope"></div>
+          <span id="pitchBypassLbl" class="pitch-bypass-lbl">Active</span>
+        </div>
+      </div>
+      <div class="pitch-inner">
+
+        <!-- Curve editor -->
+        <div>
+          <div class="curve-box">
+            <svg viewBox="0 0 185 108" preserveAspectRatio="none">
+              <!-- Grid -->
+              <line x1="0" y1="54" x2="185" y2="54" stroke="#132235" stroke-width="0.5"/>
+              <line x1="46" y1="0" x2="46" y2="108" stroke="#132235" stroke-width="0.5"/>
+              <line x1="92" y1="0" x2="92" y2="108" stroke="#132235" stroke-width="0.5"/>
+              <line x1="138" y1="0" x2="138" y2="108" stroke="#132235" stroke-width="0.5"/>
+              <!-- Curve fill -->
+              <path d="M 0,4 C 22,4 26,16 44,48 C 64,80 84,94 185,98 L 185,108 L 0,108 Z"
+                    fill="rgba(100,180,255,0.06)"/>
+              <!-- Curve line -->
+              <path d="M 0,4 C 22,4 26,16 44,48 C 64,80 84,94 185,98"
+                    stroke="#64b4ff" stroke-width="1.5" fill="none"/>
+              <!-- Glow -->
+              <path d="M 0,4 C 22,4 26,16 44,48 C 64,80 84,94 185,98"
+                    stroke="rgba(100,180,255,0.25)" stroke-width="4" fill="none"/>
+              <!-- Control points -->
+              <circle cx="0" cy="4" r="3.5" fill="#64b4ff" stroke="#040c16" stroke-width="1.5" cursor="pointer"/>
+              <circle cx="44" cy="48" r="3.5" fill="#64b4ff" stroke="#040c16" stroke-width="1.5" cursor="pointer"/>
+              <circle cx="185" cy="98" r="3.5" fill="#64b4ff" stroke="#040c16" stroke-width="1.5" cursor="pointer"/>
+              <!-- Axis labels -->
+              <text x="3" y="104" fill="#1e3a5a" font-family="monospace" font-size="6">0</text>
+              <text x="155" y="104" fill="#1e3a5a" font-family="monospace" font-size="6">1800ms</text>
+            </svg>
+          </div>
+          <div style="font-family:'Orbitron',monospace;font-size:6px;letter-spacing:1.5px;color:var(--text-dim);margin-top:4px;text-align:center">DRAG POINTS · SHAPE CURVE</div>
+        </div>
+
+        <!-- Pitch knobs -->
+        <div class="pitch-knobs" id="pitchKnobs"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT BOTTOM: Drive -->
+    <div class="drive-sec">
+      <div class="sec-label">Drive / Saturation</div>
+      <div class="drive-inner">
+
+        <!-- Circuit -->
+        <div>
+          <div style="font-family:'Orbitron',monospace;font-size:6px;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px">Circuit Model</div>
+          <div class="circuit-btns">
+            <button class="circ-btn on"><span class="dot"></span>Tube</button>
+            <button class="circ-btn"><span class="dot"></span>Transistor</button>
+            <button class="circ-btn"><span class="dot"></span>Tape</button>
+          </div>
+        </div>
+
+        <!-- Drive knobs -->
+        <div>
+          <div style="font-family:'Orbitron',monospace;font-size:6px;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px">Parameters</div>
+          <div class="drive-knobs" id="driveKnobs"></div>
+        </div>
+
+        <!-- Freq split -->
+        <div class="freq-meters">
+          <div style="font-family:'Orbitron',monospace;font-size:6px;letter-spacing:2px;color:var(--text-dim);text-transform:uppercase;margin-bottom:4px">Freq Split</div>
+          <div class="meter-row">
+            <div class="meter-lbl">Sub</div>
+            <div class="meter-bar"><div class="meter-fill sub"></div></div>
+          </div>
+          <div class="meter-row">
+            <div class="meter-lbl">Body</div>
+            <div class="meter-bar"><div class="meter-fill body"></div></div>
+          </div>
+          <div class="meter-row">
+            <div class="meter-lbl">Harm</div>
+            <div class="meter-bar"><div class="meter-fill harm"></div></div>
+          </div>
+          <div class="xover-row">
+            <div class="xover-label"><span>Crossover</span><span>80 Hz</span></div>
+            <div class="xover-track">
+              <div class="xover-fill"></div>
+              <div class="xover-thumb"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- FX Chain -->
+  <div class="fx-sec">
+    <div class="fx-hdr">
+      <div class="sec-label" style="margin:0;flex:1">FX Chain</div>
+      <div style="font-family:'Orbitron',monospace;font-size:6px;letter-spacing:2px;color:var(--text-dim)">DRAG TO REORDER</div>
+    </div>
+    <div class="fx-chain" id="fxChain"></div>
+  </div>
+
+  <!-- Bottom bar -->
+  <div class="btm">
+    <div class="btm-txt">Ready · 44.1kHz · 256 smp · CPU 3.2%</div>
+    <div class="vu" id="vu"></div>
+    <div class="btm-txt">Preset: <span style="color:var(--blue)">Trap Default</span></div>
+  </div>
+
+</div>
+
+<script>
+// ── Helpers ───────────────────────────────────────────────────
+function knobSVG(norm, color, size) {
+  color = color || '#64b4ff';
+  size  = size  || 40;
+  const a  = -135 + norm * 270;
+  const r  = a * Math.PI / 180;
+  const cx = size/2, cy = size/2, rad = size/2 - 4;
+  const tx = cx + rad * Math.cos(r);
+  const ty = cy + rad * Math.sin(r);
+  const s0 = -135 * Math.PI / 180;
+  const ax = cx + rad * Math.cos(s0);
+  const ay = cy + rad * Math.sin(s0);
+  const lg = (a + 135) > 180 ? 1 : 0;
+  const gid = 'g' + Math.random().toString(36).slice(2,6);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <defs>
+      <radialGradient id="${gid}" cx="40%" cy="35%">
+        <stop offset="0%" stop-color="#0e1c2e"/>
+        <stop offset="100%" stop-color="#040c16"/>
+      </radialGradient>
+    </defs>
+    <circle cx="${cx}" cy="${cy}" r="${rad}" fill="url(#${gid})" stroke="#132235" stroke-width="1.5"/>
+    <circle cx="${cx}" cy="${cy}" r="${rad-5}" fill="none" stroke="#0b1520" stroke-width="0.5"/>
+    <path d="M ${ax} ${ay} A ${rad} ${rad} 0 ${lg} 1 ${tx} ${ty}"
+          stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.9"/>
+    <path d="M ${ax} ${ay} A ${rad} ${rad} 0 ${lg} 1 ${tx} ${ty}"
+          stroke="${color}" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.1"/>
+    <line x1="${cx}" y1="${cy}" x2="${tx}" y2="${ty}"
+          stroke="${color}" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>
+    <circle cx="${tx}" cy="${ty}" r="2.5" fill="${color}" style="filter:drop-shadow(0 0 3px ${color})"/>
+  </svg>`;
+}
+
+// ── Waveform ──────────────────────────────────────────────────
+const canvas = document.getElementById('waveCanvas');
+const wctx   = canvas.getContext('2d');
+const wbox   = canvas.parentElement;
+
+function drawWave() {
+  canvas.width  = wbox.clientWidth;
+  canvas.height = wbox.clientHeight;
+  const w = canvas.width, h = canvas.height, mid = h/2;
+
+  wctx.clearRect(0,0,w,h);
+
+  // fill
+  wctx.beginPath();
+  for (let x=0;x<w;x++) {
+    const t = x/w;
+    const e = Math.exp(-t*2.8);
+    const y = mid + Math.sin(t * 7 * Math.PI * 8) * e * (mid*0.78);
+    x===0 ? wctx.moveTo(x,y) : wctx.lineTo(x,y);
+  }
+  wctx.lineTo(w,mid); wctx.lineTo(0,mid);
+  wctx.fillStyle = 'rgba(100,180,255,0.05)';
+  wctx.fill();
+
+  // line
+  wctx.beginPath();
+  for (let x=0;x<w;x++) {
+    const t = x/w;
+    const e = Math.exp(-t*2.8);
+    const y = mid + Math.sin(t * 7 * Math.PI * 8) * e * (mid*0.78);
+    x===0 ? wctx.moveTo(x,y) : wctx.lineTo(x,y);
+  }
+  wctx.strokeStyle = 'rgba(100,180,255,0.55)';
+  wctx.lineWidth = 1;
+  wctx.stroke();
+
+  // glow pass
+  wctx.beginPath();
+  for (let x=0;x<w;x++) {
+    const t = x/w;
+    const e = Math.exp(-t*2.8);
+    const y = mid + Math.sin(t * 7 * Math.PI * 8) * e * (mid*0.78);
+    x===0 ? wctx.moveTo(x,y) : wctx.lineTo(x,y);
+  }
+  wctx.strokeStyle = 'rgba(100,180,255,0.12)';
+  wctx.lineWidth = 4;
+  wctx.stroke();
+}
+drawWave();
+window.addEventListener('resize', drawWave);
+
+// ── Pitch knobs ───────────────────────────────────────────────
+const pitchParams = [
+  { l:'Depth',  v:'−24st', n:0.80 },
+  { l:'Time',   v:'480ms', n:0.55 },
+  { l:'Curve',  v:'Exp',   n:0.40 },
+  { l:'Vel→D',  v:'62%',   n:0.62 },
+  { l:'Glide',  v:'On',    n:1.00, c:'#00e5a0' },
+  { l:'Shimmr', v:'8%',    n:0.08 },
+  { l:'Fine',   v:'+2¢',   n:0.52 },
+  { l:'Lock',   v:'F#',    n:0.70, c:'#00e5ff' },
+];
+
+const pKnobs = document.getElementById('pitchKnobs');
+pitchParams.forEach(p => {
+  const c = p.c || '#64b4ff';
+  pKnobs.innerHTML += `<div class="knob-wrap">
+    <div class="knob">${knobSVG(p.n, c, 40)}</div>
+    <div class="knob-lbl">${p.l}</div>
+    <div class="knob-val" style="color:${c}">${p.v}</div>
+  </div>`;
+});
+
+// ── Drive knobs ───────────────────────────────────────────────
+const driveParams = [
+  { l:'Drive',  v:'48%',  n:0.48 },
+  { l:'Wet',    v:'70%',  n:0.70 },
+  { l:'Blend',  v:'35%',  n:0.35 },
+  { l:'Bias',   v:'0.2',  n:0.30 },
+  { l:'EnvFlw', v:'On',   n:0.90, c:'#00e5a0' },
+  { l:'Output', v:'−3dB', n:0.70 },
+];
+
+const dKnobs = document.getElementById('driveKnobs');
+driveParams.forEach(p => {
+  const c = p.c || '#64b4ff';
+  dKnobs.innerHTML += `<div class="knob-wrap">
+    <div class="knob">${knobSVG(p.n, c, 34)}</div>
+    <div class="knob-lbl" style="font-size:5.5px">${p.l}</div>
+    <div class="knob-val" style="color:${c};font-size:7px">${p.v}</div>
+  </div>`;
+});
+
+// ── FX Chain ──────────────────────────────────────────────────
+const fxUnits = [
+  { n:'MS EQ',  k:[{l:'Lo',v:0.30},{l:'Hi',v:0.65}], wet:0.90 },
+  { n:'Chorus', k:[{l:'Rate',v:0.25},{l:'Depth',v:0.40}], wet:0.60 },
+  { n:'Haas',   k:[{l:'Dly',v:0.20},{l:'Pan',v:0.80}], wet:0.70 },
+  { n:'Comp',   k:[{l:'Thr',v:0.50},{l:'Ratio',v:0.60}], wet:1.00 },
+  { n:'Limit',  k:[{l:'Ceil',v:0.85},{l:'Rel',v:0.30}], wet:1.00 },
+];
+
+const chain = document.getElementById('fxChain');
+let dragSrc = null;
+
+fxUnits.forEach((fx,i) => {
+  const slot = document.createElement('div');
+  slot.className = 'fx-slot';
+  slot.draggable = true;
+  const wp = Math.round(fx.wet * 100);
+  const miniK = fx.k.map(k =>
+    `<div class="mini-kw"><div class="knob">${knobSVG(k.v,'#64b4ff',24)}</div><div class="ml">${k.l}</div></div>`
+  ).join('');
+
+  slot.innerHTML = `
+    <div class="fx-slot-hdr">
+      <div class="fx-name">${fx.n}</div>
+      <div class="fx-led"></div>
+    </div>
+    <div class="fx-mini-knobs">${miniK}</div>
+    <div class="fx-wet">
+      <div class="wet-lbl">WET</div>
+      <div class="wet-track">
+        <div class="wet-fill" style="width:${wp}%"></div>
+        <div class="wet-thumb" style="left:${wp}%"></div>
+      </div>
+    </div>`;
+
+  slot.addEventListener('dragstart', () => {
+    dragSrc = slot;
+    setTimeout(()=>slot.classList.add('dragging'),0);
+  });
+  slot.addEventListener('dragend', () => slot.classList.remove('dragging'));
+  slot.addEventListener('dragover', e => { e.preventDefault(); slot.classList.add('drag-over'); });
+  slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+  slot.addEventListener('drop', e => {
+    e.preventDefault();
+    slot.classList.remove('drag-over');
+    if (dragSrc && dragSrc !== slot) {
+      const all = [...chain.querySelectorAll('.fx-slot')];
+      const si = all.indexOf(dragSrc), ti = all.indexOf(slot);
+      si < ti ? chain.insertBefore(dragSrc, slot.nextSibling) : chain.insertBefore(dragSrc, slot);
+    }
+  });
+
+  slot.querySelector('.fx-led').addEventListener('click', function() {
+    this.classList.toggle('off');
+  });
+
+  chain.appendChild(slot);
+
+  if (i < fxUnits.length - 1) {
+    const arr = document.createElement('div');
+    arr.className = 'fx-arr';
+    arr.textContent = '›';
+    chain.appendChild(arr);
+  }
+});
+
+const add = document.createElement('div');
+add.className = 'fx-add';
+add.textContent = '+';
+chain.appendChild(add);
+
+// ── Genre buttons ─────────────────────────────────────────────
+document.querySelectorAll('.g-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.g-btn').forEach(b=>b.classList.remove('on'));
+    this.classList.add('on');
+  });
+});
+
+// ── Circuit buttons ───────────────────────────────────────────
+document.querySelectorAll('.circ-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.circ-btn').forEach(b=>b.classList.remove('on'));
+    this.classList.add('on');
+  });
+});
+
+// ── VU meters ─────────────────────────────────────────────────
+const vu = document.getElementById('vu');
+for (let i=0;i<14;i++) {
+  const b = document.createElement('div');
+  b.className = 'vu-b';
+  b.style.height = (3 + Math.random()*11) + 'px';
+  vu.appendChild(b);
+}
+setInterval(() => {
+  vu.querySelectorAll('.vu-b').forEach(b => {
+    const h = 2 + Math.random()*12;
+    b.style.height = h + 'px';
+    b.style.background = h > 10 ? (h > 13 ? '#ff4466' : '#00e5ff') : '#64b4ff';
+    b.style.boxShadow  = h > 8 ? `0 0 4px ${h>12?'#ff4466':'#00e5ff'}` : 'none';
+  });
+}, 110);
+
+// ── Playback buttons ──────────────────────────────────────────
+document.querySelectorAll('.pb-seg-btn').forEach(btn => {
+  btn.addEventListener('click', function() {
+    const group = this.dataset.group;
+    document.querySelectorAll(`.pb-seg-btn[data-group="${group}"]`)
+      .forEach(b => b.classList.remove('on'));
+    this.classList.add('on');
+  });
+});
+
+// ── Pitch bypass ──────────────────────────────────────────────
+const pitchBypass = document.getElementById('pitchBypass');
+const pitchBypassLbl = document.getElementById('pitchBypassLbl');
+let pitchActive = true;
+
+pitchBypass.addEventListener('click', () => {
+  pitchActive = !pitchActive;
+  if (pitchActive) {
+    pitchBypass.style.background = 'var(--green)';
+    pitchBypass.style.boxShadow = '0 0 7px var(--green), 0 0 14px rgba(0,229,160,0.2)';
+    pitchBypassLbl.textContent = 'Active';
+    pitchBypassLbl.style.color = 'var(--green)';
+    document.getElementById('pitchKnobs').style.opacity = '1';
+    document.getElementById('pitchKnobs').style.pointerEvents = 'auto';
+    document.querySelector('.curve-box').style.opacity = '1';
+  } else {
+    pitchBypass.style.background = 'var(--border-hi)';
+    pitchBypass.style.boxShadow = 'none';
+    pitchBypassLbl.textContent = 'Bypassed';
+    pitchBypassLbl.style.color = 'var(--red)';
+    document.getElementById('pitchKnobs').style.opacity = '0.3';
+    document.getElementById('pitchKnobs').style.pointerEvents = 'none';
+    document.querySelector('.curve-box').style.opacity = '0.3';
+  }
+});
+
+// ── Tuner needle ──────────────────────────────────────────────
+let np = 51;
+setInterval(() => {
+  np += (Math.random() - 0.5) * 0.4;
+  np = Math.max(47, Math.min(55, np));
+  document.getElementById('needle').style.left = np + '%';
+}, 380);
+</script>
+</body>
+</html>
